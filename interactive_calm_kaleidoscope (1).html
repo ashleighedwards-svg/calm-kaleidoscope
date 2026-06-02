@@ -1,0 +1,326 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Interactive Calm Kaleidoscope</title>
+  <style>
+    :root {
+      --panel-bg: rgba(255, 255, 255, 0.82);
+      --text: #243047;
+      --accent: #7c4dff;
+    }
+
+    html, body {
+      margin: 0;
+      height: 100%;
+      overflow: hidden;
+      font-family: Arial, Helvetica, sans-serif;
+      background: radial-gradient(circle at center, #fff7c7 0%, #bde7ff 35%, #d6c7ff 70%, #ffd1ec 100%);
+      color: var(--text);
+      touch-action: none;
+    }
+
+    canvas {
+      display: block;
+      width: 100vw;
+      height: 100vh;
+      cursor: crosshair;
+    }
+
+    .toolbar {
+      position: fixed;
+      left: 16px;
+      top: 16px;
+      max-width: 330px;
+      padding: 14px 16px;
+      border-radius: 18px;
+      background: var(--panel-bg);
+      box-shadow: 0 8px 30px rgba(47, 40, 90, 0.2);
+      backdrop-filter: blur(8px);
+      user-select: none;
+    }
+
+    .toolbar h1 {
+      margin: 0 0 6px;
+      font-size: 20px;
+      letter-spacing: 0.2px;
+    }
+
+    .toolbar p {
+      margin: 0 0 10px;
+      font-size: 13px;
+      line-height: 1.35;
+    }
+
+    .controls {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 8px;
+      font-size: 13px;
+    }
+
+    label {
+      display: grid;
+      grid-template-columns: 88px 1fr;
+      gap: 8px;
+      align-items: center;
+    }
+
+    input[type="range"] {
+      width: 100%;
+      accent-color: var(--accent);
+    }
+
+    button {
+      border: 0;
+      border-radius: 999px;
+      padding: 9px 12px;
+      margin-top: 4px;
+      background: linear-gradient(135deg, #7c4dff, #00bcd4, #ffca28);
+      color: white;
+      font-weight: bold;
+      cursor: pointer;
+      box-shadow: 0 4px 14px rgba(124, 77, 255, 0.24);
+    }
+
+    button:active {
+      transform: translateY(1px);
+    }
+
+    .hiddenHint {
+      position: fixed;
+      right: 16px;
+      bottom: 12px;
+      font-size: 12px;
+      opacity: 0.72;
+      background: rgba(255,255,255,0.68);
+      padding: 7px 10px;
+      border-radius: 999px;
+    }
+
+    @media (max-width: 620px) {
+      .toolbar {
+        left: 10px;
+        top: 10px;
+        max-width: calc(100vw - 52px);
+        padding: 12px;
+      }
+
+      .toolbar h1 {
+        font-size: 17px;
+      }
+
+      .toolbar p {
+        font-size: 12px;
+      }
+
+      label {
+        grid-template-columns: 74px 1fr;
+      }
+    }
+  </style>
+</head>
+<body>
+  <canvas id="kaleidoscope" aria-label="Interactive colorful kaleidoscope canvas"></canvas>
+
+  <section class="toolbar" id="toolbar">
+    <h1>Calm Kaleidoscope</h1>
+    <p>Move your mouse or finger around the screen. Breathe in when the colors bloom, breathe out when they drift away.</p>
+    <div class="controls">
+      <label>Petals <input id="petals" type="range" min="4" max="24" value="12"></label>
+      <label>Speed <input id="speed" type="range" min="0" max="100" value="36"></label>
+      <label>Glow <input id="glow" type="range" min="1" max="40" value="17"></label>
+      <label>Calm <input id="fade" type="range" min="3" max="35" value="13"></label>
+      <button id="clearBtn" type="button">Clear the Colors</button>
+    </div>
+  </section>
+
+  <div class="hiddenHint">Press H to hide/show controls</div>
+
+  <script>
+    const canvas = document.getElementById("kaleidoscope");
+    const ctx = canvas.getContext("2d");
+
+    const petalsInput = document.getElementById("petals");
+    const speedInput = document.getElementById("speed");
+    const glowInput = document.getElementById("glow");
+    const fadeInput = document.getElementById("fade");
+    const clearBtn = document.getElementById("clearBtn");
+    const toolbar = document.getElementById("toolbar");
+
+    let width = 0;
+    let height = 0;
+    let centerX = 0;
+    let centerY = 0;
+    let time = 0;
+    let pointerX = 0;
+    let pointerY = 0;
+    let lastX = 0;
+    let lastY = 0;
+    let isDrawing = false;
+    let hue = 0;
+
+    function resize() {
+      const dpr = Math.max(1, window.devicePixelRatio || 1);
+      width = window.innerWidth;
+      height = window.innerHeight;
+      centerX = width / 2;
+      centerY = height / 2;
+      canvas.width = Math.floor(width * dpr);
+      canvas.height = Math.floor(height * dpr);
+      canvas.style.width = width + "px";
+      canvas.style.height = height + "px";
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      clearCanvas();
+    }
+
+    function clearCanvas() {
+      const gradient = ctx.createRadialGradient(centerX, centerY, 20, centerX, centerY, Math.max(width, height));
+      gradient.addColorStop(0, "#fff7cf");
+      gradient.addColorStop(0.38, "#cceeff");
+      gradient.addColorStop(0.74, "#ded0ff");
+      gradient.addColorStop(1, "#ffd8ef");
+      ctx.fillStyle = gradient;
+      ctx.fillRect(0, 0, width, height);
+    }
+
+    function drawMandalaPoint(x, y, radius, color, alpha) {
+      const petals = Number(petalsInput.value);
+      const dx = x - centerX;
+      const dy = y - centerY;
+      const angle = Math.atan2(dy, dx);
+      const dist = Math.sqrt(dx * dx + dy * dy);
+      const slice = (Math.PI * 2) / petals;
+
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.shadowBlur = Number(glowInput.value);
+      ctx.shadowColor = color;
+      ctx.fillStyle = color;
+
+      for (let i = 0; i < petals; i++) {
+        const a1 = angle + i * slice;
+        const a2 = -angle + i * slice;
+
+        const px1 = centerX + Math.cos(a1) * dist;
+        const py1 = centerY + Math.sin(a1) * dist;
+        const px2 = centerX + Math.cos(a2) * dist;
+        const py2 = centerY + Math.sin(a2) * dist;
+
+        ctx.beginPath();
+        ctx.arc(px1, py1, radius, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.beginPath();
+        ctx.arc(px2, py2, radius * 0.82, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.beginPath();
+        ctx.moveTo(centerX, centerY);
+        ctx.lineTo(px1, py1);
+        ctx.strokeStyle = color;
+        ctx.lineWidth = Math.max(0.8, radius / 4);
+        ctx.globalAlpha = alpha * 0.18;
+        ctx.stroke();
+        ctx.globalAlpha = alpha;
+      }
+
+      ctx.restore();
+    }
+
+    function drawRibbon(x1, y1, x2, y2) {
+      const steps = 8;
+      for (let i = 0; i < steps; i++) {
+        const t = i / steps;
+        const x = x1 + (x2 - x1) * t;
+        const y = y1 + (y2 - y1) * t;
+        const r = 5 + Math.sin(time * 0.04 + i) * 2;
+        const color = `hsl(${(hue + i * 7) % 360}, 92%, 62%)`;
+        drawMandalaPoint(x, y, r, color, 0.66);
+      }
+    }
+
+    function autoBloom() {
+      const speed = Number(speedInput.value) / 100;
+      if (speed <= 0.01) return;
+
+      const orbit = Math.min(width, height) * (0.17 + 0.18 * Math.sin(time * 0.006));
+      const wobble = Math.min(width, height) * 0.08;
+      const x = centerX + Math.cos(time * 0.015 * speed) * orbit + Math.sin(time * 0.026) * wobble;
+      const y = centerY + Math.sin(time * 0.018 * speed) * orbit + Math.cos(time * 0.017) * wobble;
+      const color = `hsl(${(hue + 110) % 360}, 88%, 64%)`;
+      drawMandalaPoint(x, y, 3.8 + speed * 4, color, 0.22);
+    }
+
+    function animate() {
+      time++;
+      hue = (hue + 0.45 + Number(speedInput.value) / 210) % 360;
+
+      ctx.fillStyle = `rgba(255, 255, 255, ${Number(fadeInput.value) / 1000})`;
+      ctx.fillRect(0, 0, width, height);
+
+      autoBloom();
+
+      if (isDrawing) {
+        drawRibbon(lastX, lastY, pointerX, pointerY);
+        lastX += (pointerX - lastX) * 0.45;
+        lastY += (pointerY - lastY) * 0.45;
+      }
+
+      requestAnimationFrame(animate);
+    }
+
+    function setPointer(event) {
+      const touch = event.touches && event.touches[0];
+      pointerX = touch ? touch.clientX : event.clientX;
+      pointerY = touch ? touch.clientY : event.clientY;
+    }
+
+    function startDraw(event) {
+      event.preventDefault();
+      setPointer(event);
+      lastX = pointerX;
+      lastY = pointerY;
+      isDrawing = true;
+    }
+
+    function moveDraw(event) {
+      event.preventDefault();
+      setPointer(event);
+      if (!isDrawing) {
+        const color = `hsl(${hue}, 90%, 65%)`;
+        drawMandalaPoint(pointerX, pointerY, 3.5, color, 0.15);
+      }
+    }
+
+    function stopDraw() {
+      isDrawing = false;
+    }
+
+    canvas.addEventListener("mousedown", startDraw);
+    canvas.addEventListener("mousemove", moveDraw);
+    window.addEventListener("mouseup", stopDraw);
+
+    canvas.addEventListener("touchstart", startDraw, { passive: false });
+    canvas.addEventListener("touchmove", moveDraw, { passive: false });
+    window.addEventListener("touchend", stopDraw);
+
+    clearBtn.addEventListener("click", clearCanvas);
+
+    window.addEventListener("keydown", (event) => {
+      if (event.key.toLowerCase() === "h") {
+        toolbar.style.display = toolbar.style.display === "none" ? "block" : "none";
+      }
+      if (event.key.toLowerCase() === "c") {
+        clearCanvas();
+      }
+    });
+
+    window.addEventListener("resize", resize);
+
+    resize();
+    animate();
+  </script>
+</body>
+</html>
